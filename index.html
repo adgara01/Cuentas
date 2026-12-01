@@ -1541,7 +1541,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.11.27-2';
+  const APP_VERSION = '2026.12.01-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -5424,7 +5424,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   }, true);
 
   // ================= INVERSIONES (precios: Edge Function cuentas-cotizaciones → Yahoo Finance) =================
-  const INV_TYPES = { EQUITY:'Acción', ETF:'ETF', MUTUALFUND:'Fondo', CRYPTOCURRENCY:'Cripto', INDEX:'Índice' };
+  const INV_TYPES = { EQUITY:'Acción', ETF:'ETF', MUTUALFUND:'Fondo', CRYPTOCURRENCY:'Cripto', INDEX:'Índice', FUTURE:'Materia prima', CURRENCY:'Divisa' };
   const INV_COLORS = ['var(--green)','var(--cat-blue)','var(--amber)','var(--cat-violet)','var(--red-mid)','var(--ink-soft)','var(--muted)'];
   const INV_RANGES = [['1M',30],['3M',91],['6M',182],['1A',365],['Todo',0]];
   let invQ = {}; try{ invQ = JSON.parse(localStorage.getItem('cuentas-inv-q')||'{}') || {}; }catch(e){ invQ = {}; }
@@ -5976,7 +5976,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       ${saved ? `<div class="field" style="margin-top:14px;"><label>Nombre</label><input type="text" id="wName" value="${escH(w.name)}" maxlength="60"></div>` : ''}
       ${saved ? invAlertsHtml({ symbol:w.symbol }) : ''}
       ${saved ? '' : `<button class="btn-primary" id="wAdd" style="margin-top:14px;">+ Añadir a favoritos</button>`}
-      ${w.type!=='INDEX' ? '<button class="btn-ghost" id="wBuy" style="margin-top:8px;">Comprar</button>' : ''}
+      ${!['INDEX','FUTURE','CURRENCY'].includes(w.type) ? '<button class="btn-ghost" id="wBuy" style="margin-top:8px;">Comprar</button>' : ''}
       ${saved ? '<button class="btn-secondary" id="wDel" style="margin-top:8px;">Quitar de favoritos</button>' : ''}`;
     $overlay.classList.add('show');
     document.getElementById('closeX').onclick = ()=> $overlay.classList.remove('show');
@@ -6223,8 +6223,30 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     { symbol:'^NDX', name:'Nasdaq 100', type:'INDEX', exch:'Índice' },
     { symbol:'^IBEX', name:'IBEX 35', type:'INDEX', exch:'Índice' },
     { symbol:'^STOXX50E', name:'Euro Stoxx 50', type:'INDEX', exch:'Índice' },
-    { symbol:'BTC-EUR', name:'Bitcoin', type:'CRYPTOCURRENCY', exch:'en €' }
+    { symbol:'BTC-EUR', name:'Bitcoin', type:'CRYPTOCURRENCY', exch:'en €' },
+    { symbol:'ETH-EUR', name:'Ethereum', type:'CRYPTOCURRENCY', exch:'en €' },
+    { symbol:'GC=F', name:'Oro (onza)', type:'FUTURE', exch:'COMEX' },
+    { symbol:'SI=F', name:'Plata (onza)', type:'FUTURE', exch:'COMEX' }
   ];
+  // Lo que Yahoo no encuentra en castellano: oro, plata, petróleo, criptos…
+  const INV_LOCAL = [
+    { k:'oro gold', symbol:'GC=F', name:'Oro (onza)', type:'FUTURE', exch:'COMEX' },
+    { k:'oro gold xetra fisico', symbol:'4GLD.DE', name:'Xetra-Gold (oro físico, en €)', type:'EQUITY', exch:'XETRA' },
+    { k:'plata silver', symbol:'SI=F', name:'Plata (onza)', type:'FUTURE', exch:'COMEX' },
+    { k:'platino platinum', symbol:'PL=F', name:'Platino (onza)', type:'FUTURE', exch:'NYMEX' },
+    { k:'cobre copper', symbol:'HG=F', name:'Cobre (libra)', type:'FUTURE', exch:'COMEX' },
+    { k:'petroleo brent crudo oil', symbol:'BZ=F', name:'Petróleo Brent (barril)', type:'FUTURE', exch:'ICE' },
+    { k:'petroleo wti crudo oil', symbol:'CL=F', name:'Petróleo WTI (barril)', type:'FUTURE', exch:'NYMEX' },
+    { k:'gas natural', symbol:'NG=F', name:'Gas natural', type:'FUTURE', exch:'NYMEX' },
+    { k:'bitcoin btc cripto crypto', symbol:'BTC-EUR', name:'Bitcoin', type:'CRYPTOCURRENCY', exch:'en €' },
+    { k:'ethereum eth ether cripto crypto', symbol:'ETH-EUR', name:'Ethereum', type:'CRYPTOCURRENCY', exch:'en €' },
+    { k:'solana sol cripto crypto', symbol:'SOL-EUR', name:'Solana', type:'CRYPTOCURRENCY', exch:'en €' },
+    { k:'xrp ripple cripto crypto', symbol:'XRP-EUR', name:'XRP', type:'CRYPTOCURRENCY', exch:'en €' },
+    { k:'cardano ada cripto crypto', symbol:'ADA-EUR', name:'Cardano', type:'CRYPTOCURRENCY', exch:'en €' },
+    { k:'dogecoin doge cripto crypto', symbol:'DOGE-EUR', name:'Dogecoin', type:'CRYPTOCURRENCY', exch:'en €' },
+    { k:'dolar euro divisa usd', symbol:'EURUSD=X', name:'Euro / Dólar', type:'CURRENCY', exch:'Divisa' }
+  ];
+  const invLocalHits = v => { const n = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); const qs = n(v).split(/[^a-z0-9]+/).filter(Boolean); return n(v).trim().length<2 ? [] : INV_LOCAL.filter(x=>{ const ws = n(x.k+' '+x.name).split(/[^a-z0-9]+/); return qs.every(q=> ws.some(w=>w.startsWith(q))); }); };
   function openInvSearch(mode, q0){
     const fav = mode==='fav';
     $sheet.innerHTML = `<h2>${fav ? 'Añadir favorito' : 'Añadir inversión'} <span class="close-x" id="closeX">✕</span></h2>
@@ -6264,9 +6286,11 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       tm = setTimeout(async ()=>{
         const my = ++seq;
         try{
-          const d = await invCall({ op:'search', q:v, idx:fav });
+          const loc = invLocalHits(v).filter(x=> fav || !['FUTURE','CURRENCY'].includes(x.type));
+          const d = await invCall({ op:'search', q:v, idx:fav }).catch(e=>{ if(!loc.length) throw e; return { items:[] }; });
           if(my!==seq) return;
-          show(d.items||[]);
+          const seen = new Set(loc.map(x=>x.symbol));
+          show(loc.concat((d.items||[]).filter(x=>!seen.has(x.symbol) && (fav || !['FUTURE','CURRENCY'].includes(x.type)))));
         }catch(e){ if(my===seq) res.innerHTML = '<div class="empty-note">No se ha podido buscar. Prueba otra vez.</div>'; }
       }, 350);
     };

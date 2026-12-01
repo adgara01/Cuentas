@@ -67,7 +67,7 @@ Deno.serve(async (req) => {
       if (q.length < 2) return json({ items: [] });
       const j = await yget(`/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=15&newsCount=0&listsCount=0`, 3_600_000);
       const items = (j.quotes || [])
-        .filter((x: any) => (TYPES.has(x.quoteType) || (b.idx && x.quoteType === 'INDEX')) && x.symbol)
+        .filter((x: any) => (TYPES.has(x.quoteType) || (b.idx && ['INDEX', 'FUTURE', 'CURRENCY'].includes(x.quoteType))) && x.symbol)
         .map((x: any) => ({ symbol: x.symbol, name: x.longname || x.shortname || x.symbol, type: x.quoteType, exch: x.exchDisp || x.exchange || '' }));
       return json({ items });
     }
