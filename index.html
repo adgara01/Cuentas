@@ -1541,7 +1541,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.01-1';
+  const APP_VERSION = '2026.12.02-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -2290,8 +2290,9 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     const totalGeneral = totalCorriente + totalAhorro;
 
     function accCellHtml(a, masked){
+      const go = a.manual && !invHasAcc(a.id) ? '' : ` data-go="${a.id}"`;
       if(masked){
-        return `<div class="acc-cell">
+        return `<div class="acc-cell"${go}>
           <div class="ac-name">${a.name}</div>
           <div class="ac-val masked-val">${MASK}</div>
         </div>`;
@@ -2302,7 +2303,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
           <input class="ac-val-input mono" type="number" step="0.01" data-acc="${a.id}" value="${a.manualBalance}">
         </div>`;
       }
-      return `<div class="acc-cell">
+      return `<div class="acc-cell"${go}>
         <div class="ac-name">${a.name}</div>
         <div class="ac-val">${euro(invHasAcc(a.id) ? invCash(a.id) : currentBalance(a.id))}</div>
       </div>`;
@@ -2351,6 +2352,13 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       renderResumen();
     };
     $app.querySelectorAll('#invCard, #invCell').forEach(ic=> ic.onclick = ()=>{ activeTab = 'inv'; render(); window.scrollTo(0,0); });
+    // tocar una cuenta = Dashboard filtrado por esa cuenta, desde sus últimos movimientos
+    $app.querySelectorAll('.acc-cell[data-go]').forEach(c=> c.onclick = ()=>{
+      dashFilters.types = new Set(); dashFilters.categories = new Set(); dashFilters.accounts = new Set([c.dataset.go]);
+      dashFilters.dateMode = 'todo'; presetActive = false;
+      activeTab = 'dashboard'; render();
+      setTimeout(()=>{ const el = document.querySelector('.filtered-totals'); if(!el) return; const top = el.closest('.cell').getBoundingClientRect().top + window.scrollY - (window.innerWidth>=1000 ? 100 : 12); window.scrollTo({ top, behavior:'smooth' }); }, 80);
+    });
     invKick();
 
     const chartInfoRegistry = {
@@ -2650,8 +2658,10 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     } else if(dashFilters.dateMode==='todo'){
       parts.push('Todo el histórico');
     }
+    const onlyAcc = dashFilters.accounts.size===1 && !dashFilters.types.size && !dashFilters.categories.size;
     const n = dashFilters.types.size + dashFilters.accounts.size + dashFilters.categories.size;
-    if(n>0) parts.push(n+' filtro'+(n>1?'s':''));
+    if(onlyAcc) parts.unshift(accName([...dashFilters.accounts][0]));
+    else if(n>0) parts.push(n+' filtro'+(n>1?'s':''));
     return parts.length ? parts.join(' · ') : null;
   }
   function renderDashboard(){
