@@ -376,6 +376,10 @@
   .rule-row select{max-width:46%;font-size:13px;padding:7px 8px;border-radius:10px;border:1px solid var(--line);background:var(--field,var(--bg));color:var(--ink);font-family:inherit;}
   .rule-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;}
   .rule-row:first-child{border-top:none;} .rule-row b{flex:1;font-weight:700;text-transform:capitalize;word-break:break-word;}
+  .rule-row{flex-wrap:wrap;}
+  .rule-map{display:flex;color:var(--muted);padding:4px;border-radius:8px;} .rule-map:hover{color:var(--ink);}
+  .rule-note{flex-basis:100%;font:inherit;font-size:13px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--field,var(--bg));color:var(--ink);margin-top:2px;}
+  .rule-note::placeholder{color:var(--muted);}
   .rule-row span{color:var(--ink-soft);} .rule-row i{font-style:normal;cursor:pointer;color:var(--muted);padding:2px 6px;}
   /* ---------- tabs ---------- */
   .tabbar{
@@ -1541,7 +1545,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.02-1';
+  const APP_VERSION = '2026.12.03-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -3345,6 +3349,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     categorias:'categorias', grupos:'categorias', cuentasEditar:'cuentas', cuentas:'cuentas', pagos:'cuentas',
     notif:'cuenta', preset:'datos', logGasto:'datos', logIngreso:'datos', export:'datos' };
   const ICO_P = {
+    pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
     user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>',
     target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
     tag:'<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
@@ -3361,6 +3366,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     keyboard:'<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/>',
     backspace:'<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M13 9.5l4 4M17 9.5l-4 4"/>'
   };
+  const mapUrl = q => (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query=') + encodeURIComponent(q);
   function ico(n, z){ z = z||22; return '<svg class="ic" viewBox="0 0 24 24" width="'+z+'" height="'+z+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO_P[n]+'</svg>'; }
   const SET_SECS = [
     { k:'cuenta', ico:'user', t:'Mi cuenta', d:'Usuario, correo, PIN y Face ID' },
@@ -3561,7 +3567,9 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       state.transactions.forEach(t=>{ if(t.card) seen.add(normName(t.card)); });
       const rules = Object.entries(state.merchantRules||{}).sort((a,b)=>a[0].localeCompare(b[0]));
       const catsR = (state.categories||[]).slice();
-      const ruleRows = rules.map(([k,c])=>`<div class="rule-row" data-name="${escH(k)}"><b>${escH(k)}</b><select data-rulecat="${escH(k)}">${(catsR.includes(c)?catsR:catsR.concat([c])).map(x=>`<option value="${escH(x)}" ${x===c?'selected':''}>${escH(x)}</option>`).join('')}</select><i data-rule="${escH(k)}" title="Olvidar">✕</i></div>`).join('');
+      const rawOf = {}; state.transactions.forEach(t=>{ if(t.merchant && t.merchantRaw && !rawOf[t.merchant]) rawOf[t.merchant] = t.merchantRaw; });
+      const notes = state.merchantNotes || {};
+      const ruleRows = rules.map(([k,c])=>`<div class="rule-row" data-name="${escH(k)}"><b>${escH(k)}</b><a class="rule-map" href="${mapUrl(rawOf[k]||k)}" target="_blank" rel="noopener" title="Ver en el mapa" aria-label="Ver en el mapa">${ico('pin',18)}</a><select data-rulecat="${escH(k)}">${(catsR.includes(c)?catsR:catsR.concat([c])).map(x=>`<option value="${escH(x)}" ${x===c?'selected':''}>${escH(x)}</option>`).join('')}</select><i data-rule="${escH(k)}" title="Olvidar">✕</i><input class="rule-note" type="text" maxlength="40" data-rulenote="${escH(k)}" value="${escH(notes[k]||'')}" placeholder="Comentario: ${escH(rawOf[k]||k)}"></div>`).join('');
       if(ajustesSub==='comercios'){
         html += collapsibleCard('pagos', 'Comercios aprendidos', `
           <button class="set-back" id="ruBack" style="margin:0 0 12px;">‹ Pagos con Apple Pay</button>
@@ -3750,6 +3758,11 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     { const o = document.getElementById('ruOpen'); if(o) o.onclick = ()=>{ ajustesSub = 'comercios'; renderAjustes(); window.scrollTo(0,0); }; }
     { const bk2 = document.getElementById('ruBack'); if(bk2) bk2.onclick = ()=>{ ajustesSub = null; renderAjustes(); window.scrollTo(0,0); }; }
     { const q = document.getElementById('ruQ'); if(q) q.oninput = ()=>{ const t = q.value.trim().toLowerCase(); let n = 0; $app.querySelectorAll('#ruList .rule-row').forEach(r=>{ const ok = !t || r.dataset.name.toLowerCase().includes(t); r.style.display = ok ? '' : 'none'; if(ok) n++; }); const nn = document.getElementById('ruNone'); if(nn) nn.style.display = n ? 'none' : ''; }; }
+    $app.querySelectorAll('input[data-rulenote]').forEach(inp=> inp.onchange = async ()=>{
+      const k = inp.dataset.rulenote, v = inp.value.trim(); state.merchantNotes = state.merchantNotes || {};
+      if(v) state.merchantNotes[k] = v; else delete state.merchantNotes[k];
+      await saveState(); showToast(v ? 'Comentario guardado' : 'Comentario quitado');
+    });
     $app.querySelectorAll('select[data-rulecat]').forEach(sel=> sel.onchange = async ()=>{ state.merchantRules[sel.dataset.rulecat] = sel.value; await saveState(); showToast('Categoría cambiada'); });
     $app.querySelectorAll('i[data-rule]').forEach(i=> i.onclick = async ()=>{ delete state.merchantRules[i.dataset.rule]; delete state.merchantNotes[i.dataset.rule]; await saveState(); renderAjustes(); });
     const copyTxt = async (txt,msg)=>{ try{ await navigator.clipboard.writeText(txt); showToast(msg); }catch(e){ showToast('No se pudo copiar'); } };
