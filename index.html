@@ -1545,7 +1545,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.03-1';
+  const APP_VERSION = '2026.12.04-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -1919,10 +1919,13 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   }
 
   // ---------- balance engine ----------
+  // Ingresos marcados "ya estaba en el saldo inicial" (p. ej. la nómina cobrada antes de empezar a usar la app):
+  // el saldo inicial ya los incluye, así que se restan al principio y se suman en su fecha. Hoy el saldo no cambia.
+  const preInit = accId => state.transactions.reduce((s,t)=> s + (t.type==='Ingreso' && t.inInitial && t.account===accId ? +t.amount||0 : 0), 0);
   function ledgerBalance(accId, uptoMonth){
     const acc = state.accounts.find(a=>a.id===accId);
     if(!acc) return 0;
-    let bal = acc.initial;
+    let bal = acc.initial - preInit(accId);
     state.transactions.forEach(t=>{
       if(uptoMonth && monthKey(t.date) > uptoMonth) return;
       if(t.type==='Ingreso' && t.account===accId) bal += t.amount;
@@ -1937,7 +1940,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   function ledgerBalanceAsOfDate(accId, cutoffDate){
     const acc = state.accounts.find(a=>a.id===accId);
     if(!acc) return 0;
-    let bal = acc.initial;
+    let bal = acc.initial - preInit(accId);
     state.transactions.forEach(t=>{
       if(cutoffDate && t.date > cutoffDate) return;
       if(t.type==='Ingreso' && t.account===accId) bal += t.amount;
@@ -1951,7 +1954,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   }
   // saldo de la cuenta justo antes y justo después de cada movimiento (orden: fecha, y dentro del día el orden de inserción)
   function movBalanceMap(){
-    const bal = {}; state.accounts.forEach(a=>{ bal[a.id]=a.initial||0; });
+    const bal = {}; state.accounts.forEach(a=>{ bal[a.id]=(a.initial||0) - preInit(a.id); });
     const out = {};
     const ord = state.transactions.map((t,i)=>[t,i]).sort((x,y)=> x[0].date<y[0].date?-1 : x[0].date>y[0].date?1 : (txOrd(x[0])-txOrd(y[0])) || (x[1]-y[1]));
     ord.forEach(([t])=>{
@@ -2520,7 +2523,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
         return `<div class="hist-row" data-id="${t.id}">
           <div class="hist-dot ${dotClass}"></div>
           <div class="hist-main">
-            <div class="hist-cat">${t.category}${t.extraordinary ? ' <span class="extra-tag">extra</span>' : ''}${t.pending ? ' <span class="extra-tag">por confirmar</span>' : (t.auto ? ' <span class="extra-tag auto-tag">auto</span>' : '')}</div>
+            <div class="hist-cat">${t.category}${t.extraordinary ? ' <span class="extra-tag">extra</span>' : ''}${t.inInitial ? ' <span class="extra-tag">saldo inicial</span>' : ''}${t.pending ? ' <span class="extra-tag">por confirmar</span>' : (t.auto ? ' <span class="extra-tag auto-tag">auto</span>' : '')}</div>
             <div class="hist-sub">${t.comment ? t.comment+' · ' : ''}${t.type==='Movimiento' ? (accName(t.account)+' → '+accName(t.toAccount)) : accName(t.account)}</div>
           </div>
           <div class="hist-right">
@@ -2565,6 +2568,11 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
           <label class="check-row" id="extraRow">
             <input type="checkbox" id="tx-extra">
             <span>Gasto extraordinario</span>
+          </label>` : ''}
+          ${type==='Ingreso' ? `
+          <label class="check-row">
+            <input type="checkbox" id="tx-init">
+            <span>Ya estaba en el saldo inicial (no suma al saldo)</span>
           </label>` : ''}
           <button class="btn-primary" id="txSave">Añadir</button>
           <div class="kbd-hint">Pulsa Intro para añadir · Tab para pasar al siguiente campo</div>
@@ -2632,7 +2640,8 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
           toAccount: type==='Movimiento' ? toAccount : undefined,
           category: type==='Movimiento' ? (state.accounts.find(a=>a.id===toAccount)?.type==='ahorro' ? 'Ahorro' : 'Transferencia') : category,
           amount: amountVal, comment, date,
-          extraordinary: (type==='Gasto' && extraEl && extraEl.checked) ? true : undefined
+          extraordinary: (type==='Gasto' && extraEl && extraEl.checked) ? true : undefined,
+          inInitial: (type==='Ingreso' && document.getElementById('tx-init') && document.getElementById('tx-init').checked) ? true : undefined
         };
         state.transactions.push(record);
         await saveState();
@@ -2973,7 +2982,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
             <div class="mv-line" data-id="${t.id}">
               <div class="mv-dot ${dotClass}"></div>
               <div class="mv-main">
-                <div class="mv-cat">${t.category}${t.extraordinary ? ' <span class="extra-tag">extra</span>' : ''}${t.pending ? ' <span class="extra-tag">por confirmar</span>' : (t.auto ? ' <span class="extra-tag auto-tag">auto</span>' : '')}</div>
+                <div class="mv-cat">${t.category}${t.extraordinary ? ' <span class="extra-tag">extra</span>' : ''}${t.inInitial ? ' <span class="extra-tag">saldo inicial</span>' : ''}${t.pending ? ' <span class="extra-tag">por confirmar</span>' : (t.auto ? ' <span class="extra-tag auto-tag">auto</span>' : '')}</div>
                 ${t.comment ? `<div class="mv-comment">${t.comment}</div>` : ''}
               </div>
               <div class="mv-right">
@@ -4144,6 +4153,11 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
         <input type="checkbox" id="edit-tx-extra" ${editing.extraordinary?'checked':''}>
         <span>Gasto extraordinario</span>
       </label>` : ''}
+      ${type==='Ingreso' ? `
+      <label class="check-row">
+        <input type="checkbox" id="edit-tx-init" ${editing.inInitial?'checked':''}>
+        <span>Ya estaba en el saldo inicial (no suma al saldo)</span>
+      </label>` : ''}
       <button class="btn-primary" id="editTxSave">Guardar cambios</button>
       <button class="btn-secondary" id="editTxDelete">Eliminar movimiento</button>
     `;
@@ -4188,6 +4202,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       editing.date = date;
       editing.comment = comment;
       editing.extraordinary = (type==='Gasto' && extraEl && extraEl.checked) ? true : undefined;
+      { const ie = $sheet.querySelector('#edit-tx-init'); editing.inInitial = (type==='Ingreso' && ie && ie.checked) ? true : undefined; }
       if(type==='Movimiento'){
         editing.toAccount = toAcc;
         editing.category = state.accounts.find(a=>a.id===toAcc)?.type==='ahorro' ? 'Ahorro' : 'Transferencia';
