@@ -377,6 +377,10 @@
   .rule-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px;}
   .rule-row:first-child{border-top:none;} .rule-row b{flex:1;font-weight:700;text-transform:capitalize;word-break:break-word;}
   .rule-row{flex-wrap:wrap;}
+  .rule-row.rule-hit{background:var(--bg);border-radius:14px;padding:8px 10px;}
+  .edit-merchant{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 12px;text-align:left;}
+  .edit-merchant > span:first-child{display:flex;align-items:center;gap:8px;min-width:0;} .edit-merchant b{text-transform:capitalize;}
+  .edit-merchant .ic{flex-shrink:0;color:var(--muted);}
   .rule-map{display:flex;color:var(--muted);padding:4px;border-radius:8px;} .rule-map:hover{color:var(--ink);}
   .rule-note{flex-basis:100%;font:inherit;font-size:13px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--field,var(--bg));color:var(--ink);margin-top:2px;}
   .rule-note::placeholder{color:var(--muted);}
@@ -1545,7 +1549,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.04-1';
+  const APP_VERSION = '2026.12.16-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -4123,6 +4127,24 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   }
 
   // ================= EDIT SHEET =================
+  // Desde un pago automático: ir a Ajustes → Comercios aprendidos con ese comercio ya buscado, para cambiar su categoría o su comentario
+  function goToMerchant(t){
+    const k = t.merchant; if(!k) return;
+    state.merchantRules = state.merchantRules || {};
+    if(!state.merchantRules[k] && t.category && t.category!=='Sin categorizar'){ state.merchantRules[k] = t.category; saveState(); }
+    $overlay.classList.remove('show');
+    activeTab = 'ajustes'; ajustesSec = 'cuentas'; ajustesSub = 'comercios'; render();
+    setTimeout(()=>{
+      const q = document.getElementById('ruQ'); if(!q) return;
+      q.value = k; q.oninput && q.oninput();
+      const row = [...document.querySelectorAll('#ruList .rule-row')].find(r=>r.dataset.name===k);
+      if(!row){ showToast('Este comercio aún no tiene categoría aprendida'); return; }
+      row.classList.add('rule-hit');
+      const y = row.getBoundingClientRect().top + window.scrollY - (window.innerWidth>=1000 ? 140 : 100);
+      window.scrollTo({ top: Math.max(0,y), behavior:'smooth' });
+      const n = row.querySelector('.rule-note'); if(n && window.innerWidth>=1000) n.focus();
+    }, 80);
+  }
   function openEditSheet(id, refreshFn){
     const editing = state.transactions.find(t=>t.id===id);
     if(!editing) return;
@@ -4148,6 +4170,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       ${type==='Movimiento' ? `<div class="field"><label>Fecha</label><input type="date" id="edit-tx-date" value="${editing.date}"></div>` : ''}
       ${type!=='Movimiento' ? `<div class="field"><label>Categoría</label><div class="chip-row" id="editCatChips">${catList.map(c=>`<div class="chip ${c===category?'active':''}" data-cat="${c}">${c}</div>`).join('')}</div></div>` : ''}
       <div class="field"><label>Comentario</label><input type="text" id="edit-tx-comment" value="${editing.comment||''}"></div>
+      ${editing.merchant ? `<button class="btn-ghost edit-merchant" id="editMerchant" type="button"><span>${ico('pin',18)}<span>Comercio · <b>${escH(editing.merchantRaw||editing.merchant)}</b></span></span><span>›</span></button>` : ''}
       ${type==='Gasto' ? `
       <label class="check-row">
         <input type="checkbox" id="edit-tx-extra" ${editing.extraordinary?'checked':''}>
@@ -4220,6 +4243,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       showToast('Movimiento actualizado');
       if(refreshFn) refreshFn(); else render();
     };
+    { const em = $sheet.querySelector('#editMerchant'); if(em) em.onclick = ()=> goToMerchant(editing); }
     $sheet.querySelector('#editTxDelete').onclick = async ()=>{
       state.transactions = state.transactions.filter(t=>t.id!==editing.id);
       await saveState();
