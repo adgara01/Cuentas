@@ -1,0 +1,5 @@
+{"skill": "90c5cee9.47340f28", "harness": "1.1", "name": "Mini Dashboard Cuentas",
+ "prompt": "Un widget como un mini dashboard de mi app Cuentas: gasto diario, los dos gráficos de barras de categorías (ingresos y gastos) y los totales, que se actualice las máximas veces posibles",
+ "look": {"level": 3, "style": "App dashboard copy", "idea": "Cuánto llevo gastado e ingresado este periodo", "hero": "Daily spend bars and red spending total", "archetype": "chart", "palette": "white, red spend, green income", "type": "rounded"},
+ "hosts": [], "location": false, "settings": [], "connector": null, "feed": true,
+ "updates": [{"kind": "routine", "origin": "asked", "words": "que se actualice las máximas veces posibles", "cron": "CRON_TZ=Europe/Madrid 0 * * * *", "when": "cada hora", "reads": [], "most": {"gasto": 31, "ingreso": 31, "gastos": 6, "ingresos": 4}}]}

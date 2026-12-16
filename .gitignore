@@ -1,0 +1,6 @@
+# Widget: datos y capturas con importes reales, no subir (repo público)
+widget-dash/*
+!widget-dash/widget.js
+!widget-dash/widget.json
+!widget-dash/look.json
+!widget-dash/task.txt
