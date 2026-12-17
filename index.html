@@ -381,6 +381,8 @@
   .edit-merchant{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 12px;text-align:left;}
   .edit-merchant > span:first-child{display:flex;align-items:center;gap:8px;min-width:0;} .edit-merchant b{text-transform:capitalize;}
   .edit-merchant .ic{flex-shrink:0;color:var(--muted);}
+  .edit-maplink{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:-4px 0 12px;text-decoration:none;color:inherit;}
+  .edit-maplink > span:first-child{display:flex;align-items:center;gap:8px;} .edit-maplink .ic{color:var(--muted);}
   .rule-map{display:flex;color:var(--muted);padding:4px;border-radius:8px;} .rule-map:hover{color:var(--ink);}
   .rule-note{flex-basis:100%;font:inherit;font-size:13px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--field,var(--bg));color:var(--ink);margin-top:2px;}
   .rule-note::placeholder{color:var(--muted);}
@@ -1549,7 +1551,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.16-1';
+  const APP_VERSION = '2026.12.17-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -3379,7 +3381,13 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     keyboard:'<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M7.5 14h9"/>',
     backspace:'<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="M13 9.5l4 4M17 9.5l-4 4"/>'
   };
-  const mapUrl = q => (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query=') + encodeURIComponent(q);
+  // Mapa del comercio: con la ubicación que manda el Atajo (lat/lon del pago) va al sitio exacto; sin ella, busca por el nombre
+  const mapUrl = (q, loc) => {
+    const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
+    if(loc && isFinite(loc[0]) && isFinite(loc[1])) return apple ? `https://maps.apple.com/?ll=${loc[0]},${loc[1]}&q=${encodeURIComponent(q)}` : `https://www.google.com/maps/search/?api=1&query=${loc[0]},${loc[1]}`;
+    return (apple ? 'https://maps.apple.com/?q=' : 'https://www.google.com/maps/search/?api=1&query=') + encodeURIComponent(q);
+  };
+  const txLoc = t => (t && t.lat!=null && t.lon!=null && isFinite(+t.lat) && isFinite(+t.lon)) ? [+t.lat, +t.lon] : null;
   function ico(n, z){ z = z||22; return '<svg class="ic" viewBox="0 0 24 24" width="'+z+'" height="'+z+'" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO_P[n]+'</svg>'; }
   const SET_SECS = [
     { k:'cuenta', ico:'user', t:'Mi cuenta', d:'Usuario, correo, PIN y Face ID' },
@@ -3580,9 +3588,9 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       state.transactions.forEach(t=>{ if(t.card) seen.add(normName(t.card)); });
       const rules = Object.entries(state.merchantRules||{}).sort((a,b)=>a[0].localeCompare(b[0]));
       const catsR = (state.categories||[]).slice();
-      const rawOf = {}; state.transactions.forEach(t=>{ if(t.merchant && t.merchantRaw && !rawOf[t.merchant]) rawOf[t.merchant] = t.merchantRaw; });
+      const rawOf = {}, locOf = {}; state.transactions.forEach(t=>{ if(t.merchant && t.merchantRaw && !rawOf[t.merchant]) rawOf[t.merchant] = t.merchantRaw; const l = t.merchant && txLoc(t); if(l) locOf[t.merchant] = l; });
       const notes = state.merchantNotes || {};
-      const ruleRows = rules.map(([k,c])=>`<div class="rule-row" data-name="${escH(k)}"><b>${escH(k)}</b><a class="rule-map" href="${mapUrl(rawOf[k]||k)}" target="_blank" rel="noopener" title="Ver en el mapa" aria-label="Ver en el mapa">${ico('pin',18)}</a><select data-rulecat="${escH(k)}">${(catsR.includes(c)?catsR:catsR.concat([c])).map(x=>`<option value="${escH(x)}" ${x===c?'selected':''}>${escH(x)}</option>`).join('')}</select><i data-rule="${escH(k)}" title="Olvidar">✕</i><input class="rule-note" type="text" maxlength="40" data-rulenote="${escH(k)}" value="${escH(notes[k]||'')}" placeholder="Comentario: ${escH(rawOf[k]||k)}"></div>`).join('');
+      const ruleRows = rules.map(([k,c])=>`<div class="rule-row" data-name="${escH(k)}"><b>${escH(k)}</b><a class="rule-map" href="${mapUrl(rawOf[k]||k, locOf[k])}" target="_blank" rel="noopener" title="${locOf[k]?'Ver dónde pagaste':'Buscar en el mapa'}" aria-label="Ver en el mapa"${locOf[k]?' data-gps="1"':''}>${ico('pin',18)}</a><select data-rulecat="${escH(k)}">${(catsR.includes(c)?catsR:catsR.concat([c])).map(x=>`<option value="${escH(x)}" ${x===c?'selected':''}>${escH(x)}</option>`).join('')}</select><i data-rule="${escH(k)}" title="Olvidar">✕</i><input class="rule-note" type="text" maxlength="40" data-rulenote="${escH(k)}" value="${escH(notes[k]||'')}" placeholder="Comentario: ${escH(rawOf[k]||k)}"></div>`).join('');
       if(ajustesSub==='comercios'){
         html += collapsibleCard('pagos', 'Comercios aprendidos', `
           <button class="set-back" id="ruBack" style="margin:0 0 12px;">‹ Pagos con Apple Pay</button>
@@ -4170,7 +4178,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       ${type==='Movimiento' ? `<div class="field"><label>Fecha</label><input type="date" id="edit-tx-date" value="${editing.date}"></div>` : ''}
       ${type!=='Movimiento' ? `<div class="field"><label>Categoría</label><div class="chip-row" id="editCatChips">${catList.map(c=>`<div class="chip ${c===category?'active':''}" data-cat="${c}">${c}</div>`).join('')}</div></div>` : ''}
       <div class="field"><label>Comentario</label><input type="text" id="edit-tx-comment" value="${editing.comment||''}"></div>
-      ${editing.merchant ? `<button class="btn-ghost edit-merchant" id="editMerchant" type="button"><span>${ico('pin',18)}<span>Comercio · <b>${escH(editing.merchantRaw||editing.merchant)}</b></span></span><span>›</span></button>` : ''}
+      ${editing.merchant ? `<button class="btn-ghost edit-merchant" id="editMerchant" type="button"><span>${ico('tag',18)}<span>Comercio · <b>${escH(editing.merchantRaw||editing.merchant)}</b></span></span><span>›</span></button>${txLoc(editing) ? `<a class="btn-ghost edit-maplink" href="${mapUrl(editing.merchantRaw||editing.merchant||'', txLoc(editing))}" target="_blank" rel="noopener"><span>${ico('pin',18)}<span>Ver dónde pagaste</span></span><span>›</span></a>` : ''}` : ''}
       ${type==='Gasto' ? `
       <label class="check-row">
         <input type="checkbox" id="edit-tx-extra" ${editing.extraordinary?'checked':''}>

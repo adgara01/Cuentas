@@ -6,7 +6,9 @@
 --   p_ref   identificador del pago que pone el Atajo: si ya entró, no se apunta otra vez.
 --   p_fecha "yyyy-MM-dd HH:mm:ss" (hora de España) del momento del pago: si llega tarde desde la cola, se apunta con su fecha real.
 --   Toda respuesta del servidor lleva "cola":"borrar" -> el Atajo borra el archivo de la cola.
---   Los Atajos antiguos (sin p_ref ni p_fecha) siguen funcionando igual.
+--   p_lat, p_lon  ubicación del iPhone al pagar (Obtener ubicación actual): el Movimiento guarda lat/lon
+--                 y el mapa del comercio abre el sitio exacto. Si no vienen, no pasa nada.
+--   Los Atajos antiguos (sin p_ref, p_fecha ni ubicación) siguen funcionando igual.
 
 create or replace function public.cuentas_norm(t text)
 returns text language sql immutable set search_path = public as $$
@@ -30,16 +32,17 @@ revoke all on public.cuentas_pagos_log from anon, authenticated;
 -- Versiones anteriores (otros parámetros): se borran para no tener dos funciones.
 drop function if exists public.cuentas_add_pago(text,numeric,text,text);
 drop function if exists public.cuentas_add_pago(text,text,text,text);
+drop function if exists public.cuentas_add_pago(text,text,text,text,text,text);
 
 create or replace function public.cuentas_add_pago(
   p_code text, p_importe text, p_comercio text, p_tarjeta text default '',
-  p_ref text default '', p_fecha text default ''
+  p_ref text default '', p_fecha text default '', p_lat text default '', p_lon text default ''
 ) returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   logid bigint; res jsonb; ref_ text := nullif(btrim(coalesce(p_ref,'')), '');
   uid_ uuid; d jsonb; ms bigint; pay_ms bigint; pay_at timestamptz; imp numeric; mn text; cn text; s text;
   acc text; cat text; rule text; pend boolean := false; acc_guess boolean := false; tx jsonb;
-  tid text; acc_name text; cat_known boolean := false; txt text; ttl text; com text;
+  lat_ numeric; lon_ numeric; tid text; acc_name text; cat_known boolean := false; txt text; ttl text; com text;
 begin
   insert into cuentas_pagos_log(importe, comercio, tarjeta, ref, fecha, resultado)
     values (p_importe, p_comercio, p_tarjeta, ref_, nullif(p_fecha,''), 'recibido') returning id into logid;
@@ -88,6 +91,14 @@ begin
       return jsonb_build_object('ok', true, 'mensaje', 'Pago repetido, ignorado', 'cola', 'borrar');
     end if;
 
+    -- ubicación (opcional): acepta "41,3874" o "41.3874"; si no es válida, se ignora
+    begin
+      lat_ := round(replace(btrim(coalesce(p_lat,'')), ',', '.')::numeric, 5);
+      lon_ := round(replace(btrim(coalesce(p_lon,'')), ',', '.')::numeric, 5);
+      if lat_ not between -90 and 90 or lon_ not between -180 and 180 or (lat_ = 0 and lon_ = 0) then lat_ := null; lon_ := null; end if;
+    exception when others then lat_ := null; lon_ := null;
+    end;
+
     mn := cuentas_norm(p_comercio);
     cn := cuentas_norm(p_tarjeta);
 
@@ -118,6 +129,7 @@ begin
     if ref_ is not null then tx := tx || jsonb_build_object('ref', ref_); end if;
     if pend then tx := tx || jsonb_build_object('pending', true); else tx := tx || jsonb_build_object('auto', true); end if;
     if acc_guess then tx := tx || jsonb_build_object('acctGuess', true); end if;
+    if lat_ is not null then tx := tx || jsonb_build_object('lat', lat_, 'lon', lon_); end if;
 
     d := jsonb_set(d, '{transactions}', coalesce(d->'transactions','[]'::jsonb) || tx);
     d := jsonb_set(d, '{_updatedAt}', to_jsonb(ms));
@@ -156,7 +168,7 @@ begin
   end;
 end $$;
 
-revoke all on function public.cuentas_add_pago(text,text,text,text,text,text) from public;
-grant execute on function public.cuentas_add_pago(text,text,text,text,text,text) to anon;
+revoke all on function public.cuentas_add_pago(text,text,text,text,text,text,text,text) from public;
+grant execute on function public.cuentas_add_pago(text,text,text,text,text,text,text,text) to anon;
 
 notify pgrst, 'reload schema';
