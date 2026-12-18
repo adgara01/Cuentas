@@ -1551,7 +1551,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.17-1';
+  const APP_VERSION = '2026.12.18-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -6031,8 +6031,10 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   // ---------- favoritos: seguir índices y valores ----------
   const invWatch = ()=> Array.isArray(state.watch) ? state.watch : (state.watch = []);
   async function invWatchSeries(w){
-    const h = await invHist(w.symbol, addDaysStr(todayStr(), -1095), '1d'), today = todayStr();
-    const out = h.ds.map((d,i)=>({ d, v:h.c[i], i:null, c:w.cur||h.cur })).filter(x=>x.d<today);
+    // Últimos 3 años, día a día; antes, semana a semana desde el primer dato que tenga Yahoo ("Todo" = desde sus inicios)
+    const [h, hw] = await Promise.all([invHist(w.symbol, addDaysStr(todayStr(), -1095), '1d'), invHist(w.symbol, '1900-01-01', '1wk').catch(()=>null)]), today = todayStr();
+    const d0 = h.ds[0] || today, old = hw ? hw.ds.map((d,i)=>({ d, v:hw.c[i], i:null, c:w.cur||hw.cur||h.cur })).filter(x=>x.d<d0) : [];
+    const out = old.concat(h.ds.map((d,i)=>({ d, v:h.c[i], i:null, c:w.cur||h.cur })).filter(x=>x.d<today));
     const q = invQ[w.symbol]; if(q) out.push({ d:today, v:q.price, i:null, c:q.cur });
     return out;
   }
