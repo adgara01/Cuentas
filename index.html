@@ -193,9 +193,10 @@
   .day-week-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:0.8;pointer-events:none;}
   .day-grid-side{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:0.6;pointer-events:none;}
   .day-chart-pair-fluid{display:flex;align-items:flex-end;justify-content:center;gap:1px;width:100%;height:70px;position:relative;}
-  .day-overflow-dot{position:absolute;top:-6px;width:4px;height:4px;border-radius:50%;pointer-events:none;transform:translateX(-50%);}
-  .day-overflow-out{background:var(--red);}
-  .day-overflow-in{background:var(--green);}
+  .day-overflow-val{position:absolute;top:-13px;font-size:8.5px;font-weight:600;line-height:1;letter-spacing:-.2px;white-space:nowrap;pointer-events:none;transform:translateX(-50%);font-variant-numeric:tabular-nums;opacity:.9;}
+  .day-overflow-val.day-overflow-out{color:var(--red);}
+  .day-overflow-val.day-overflow-in{color:var(--green);}
+  .active-filter-pill .pill-x{color:var(--muted);font-weight:800;cursor:pointer;}
   .day-chart-col-fluid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;pointer-events:none;position:relative;z-index:1;}
   .day-bar-fluid{border-radius:2px 2px 0 0;}
   .day-tick-empty{width:3px;height:3px;border-radius:50%;background:var(--line);}
@@ -1551,7 +1552,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.18-1';
+  const APP_VERSION = '2026.12.25-1';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -1587,7 +1588,9 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
   let activeTab = "resumen";
   let privacyMode = true; // oculta el total y el ahorro por defecto en cada apertura; no se guarda entre sesiones
-  let dashFilters = { types: new Set(), accounts: new Set(), categories: new Set(), dateMode:'nomina', nominaLabelMonth:null, customStart:null, customEnd:null };
+  // day: un día elegido en el gráfico de días, encima del periodo elegido (se quita solo con su etiqueta)
+  function freshDashFilters(){ return { types: new Set(), accounts: new Set(), categories: new Set(), dateMode:'nomina', nominaLabelMonth:null, customStart:null, customEnd:null, day:null }; }
+  let dashFilters = freshDashFilters();
   let dashFiltersOpen = false;
   let presetActive = false;
   let gastoChartMode = 'bars'; // 'bars' | 'battery'
@@ -1903,6 +1906,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     draw();
   }
   function resolveDateRange(filters){
+    if(filters.day){ const r = resolveDateRange({ ...filters, day:null }); return { ...r, start:filters.day, end:filters.day }; }
     const today = todayStr();
     if(filters.dateMode==='nomina'){
       const labelMonth = filters.nominaLabelMonth || nominaCurrentLabelMonth();
@@ -2503,12 +2507,22 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   }
 
   // ================= INSERTAR MOVIMIENTO =================
+  // borrador del formulario de Insertar: sobrevive a los repintados (sincronización, cambio de cuenta…)
+  // y solo se descarta al entrar de nuevo en la pestaña o al cambiar de día.
+  let insDraft = null;
+  const escAttr = v => String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
   function renderInsertar(){
-    let type = 'Gasto';
-    let account = state.accounts.filter(a=>a.type==='corriente')[0]?.id || state.accounts[0].id;
-    let toAccount = state.accounts[1]?.id || state.accounts[0].id;
-    let category = state.categories[0];
-    let amount = '';
+    if(!insDraft || insDraft.day!==todayStr()) insDraft = {
+      day: todayStr(), type:'Gasto',
+      account: state.accounts.filter(a=>a.type==='corriente')[0]?.id || state.accounts[0].id,
+      toAccount: state.accounts[1]?.id || state.accounts[0].id,
+      category: state.categories[0], amount:'', date: todayStr(), comment:'', extra:false, init:false
+    };
+    const D = insDraft;
+    let type = D.type, account = D.account, toAccount = D.toAccount, category = D.category, amount = D.amount;
+    if(!transactableAccounts().some(a=>a.id===account)) account = transactableAccounts()[0]?.id;
+    if(!categoryList().includes(category)) category = categoryList()[0];
+    function keep(){ Object.assign(D, { type, account, toAccount, category, amount }); }
 
     function transactableAccounts(){ return state.accounts.filter(a=>!a.manual); }
     function categoryList(){ return type==='Ingreso' ? state.incomeCategories : state.categories; }
@@ -2541,6 +2555,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     }
 
     function draw(){
+      keep();
       $app.innerHTML = `
         ${headerHtml('Nuevo movimiento')}
         ${pendBannerHtml()}
@@ -2560,24 +2575,24 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
               <label>A cuenta</label><select id="tx-toaccount">${accountOptionsHtml(toAccount, account)}</select>
             </div>
             <div class="field" id="dateWrap" style="display:${type==='Movimiento'?'none':'block'}">
-              <label>Fecha</label><input type="date" id="tx-date" value="${new Date().toISOString().slice(0,10)}">
+              <label>Fecha</label><input type="date" id="tx-date" value="${D.date}">
             </div>
           </div>
           <div class="field" id="dateWrap2" style="display:${type==='Movimiento'?'block':'none'}">
-            <label>Fecha</label><input type="date" id="tx-date2" value="${new Date().toISOString().slice(0,10)}">
+            <label>Fecha</label><input type="date" id="tx-date2" value="${D.date}">
           </div>
           <div class="field" id="catWrap" style="display:${type==='Movimiento'?'none':'block'}">
             <label>Categoría</label><div class="chip-row" id="catChips">${categoryChipsHtml()}</div>
           </div>
-          <div class="field"><label>Comentario</label><input type="text" id="tx-comment" placeholder="opcional"></div>
+          <div class="field"><label>Comentario</label><input type="text" id="tx-comment" placeholder="opcional" value="${escAttr(D.comment)}"></div>
           ${type==='Gasto' ? `
           <label class="check-row" id="extraRow">
-            <input type="checkbox" id="tx-extra">
+            <input type="checkbox" id="tx-extra" ${D.extra?'checked':''}>
             <span>Gasto extraordinario</span>
           </label>` : ''}
           ${type==='Ingreso' ? `
           <label class="check-row">
-            <input type="checkbox" id="tx-init">
+            <input type="checkbox" id="tx-init" ${D.init?'checked':''}>
             <span>Ya estaba en el saldo inicial (no suma al saldo)</span>
           </label>` : ''}
           <button class="btn-primary" id="txSave">Añadir</button>
@@ -2597,6 +2612,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
           account = transactableAccounts()[0]?.id;
           toAccount = transactableAccounts()[1]?.id || account;
           if(categoryList().length) category = categoryList()[0];
+          D.extra = false; D.init = false;
           draw();
         };
       });
@@ -2605,7 +2621,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
         if(!el) return;
         el.onchange = (e)=>{
           if(isTo){
-            toAccount = e.target.value;
+            toAccount = e.target.value; keep();
           } else {
             account = e.target.value;
             if(toAccount===account){
@@ -2619,7 +2635,11 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       bindAccountSelect('tx-account', false);
       bindAccountSelect('tx-toaccount', true);
       const amountEl = document.getElementById('tx-amount');
-      if(amountEl) amountEl.oninput = (e)=>{ amount = e.target.value; };
+      if(amountEl) amountEl.oninput = (e)=>{ amount = e.target.value; keep(); };
+      ['tx-date','tx-date2'].forEach(id=>{ const el = document.getElementById(id); if(el) el.addEventListener('input', e=>{ if(e.target.value) D.date = e.target.value; }); });
+      const cmEl = document.getElementById('tx-comment'); if(cmEl) cmEl.addEventListener('input', e=>{ D.comment = e.target.value; });
+      const exEl = document.getElementById('tx-extra'); if(exEl) exEl.onchange = e=>{ D.extra = e.target.checked; };
+      const inEl = document.getElementById('tx-init'); if(inEl) inEl.onchange = e=>{ D.init = e.target.checked; };
       $app.querySelectorAll('.ins-form input:not([type=checkbox]),.ins-form select').forEach(el=>{
         el.onkeydown = (e)=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('txSave').click(); } };
       });
@@ -2627,7 +2647,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 
       document.querySelectorAll('#catChips .chip[data-cat]').forEach(chip=>{
         chip.onclick = ()=>{
-          category = chip.dataset.cat;
+          category = chip.dataset.cat; keep();
           document.querySelectorAll('#catChips .chip[data-cat]').forEach(c=>c.classList.remove('active'));
           chip.classList.add('active');
         };
@@ -2652,7 +2672,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
         state.transactions.push(record);
         await saveState();
         showToast('Movimiento añadido');
-        amount = '';
+        amount = ''; D.comment = ''; D.extra = false; D.init = false;
         draw();
         const amt = document.getElementById('tx-amount');
         if(amt) amt.focus();
@@ -2667,9 +2687,12 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
   }
 
   // ================= DASHBOARD =================
+  function dayPillLabel(ds){ const d = new Date(ds+'T00:00:00'); return dowShort(ds)+' '+d.getDate()+' '+monthLabelShort(monthKey(ds)); }
   function activeFilterSummary(){
     const parts = [];
-    if(dashFilters.dateMode==='custom' && dashFilters.customStart && dashFilters.customStart===dashFilters.customEnd){
+    if(dashFilters.dateMode==='nomina' && dashFilters.nominaLabelMonth && dashFilters.nominaLabelMonth!==nominaCurrentLabelMonth()){
+      parts.push(monthLabel(dashFilters.nominaLabelMonth));
+    } else if(dashFilters.dateMode==='custom' && dashFilters.customStart && dashFilters.customStart===dashFilters.customEnd){
       const d = new Date(dashFilters.customStart+'T00:00:00');
       parts.push(dowShort(dashFilters.customStart)+' '+d.getDate()+' '+monthLabelShort(monthKey(dashFilters.customStart)));
     } else if(dashFilters.dateMode==='custom'){
@@ -2763,6 +2786,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     // en vez de eso la barra se hace más gorda cuanto más se pase — en % de SU PROPIA casilla del día,
     // nunca en píxeles fijos, así nunca puede invadir el día de al lado, tenga el mes los días que tenga.
     const FISCAL_CAP = 175;
+    const overflowLbl = v => v>=1000 ? (v/1000).toFixed(1).replace('.',',').replace(',0','')+'k' : String(Math.round(v));
     function logHFiscal(v){ return v>0 ? Math.min(100, Math.max(3, (v/FISCAL_CAP)*100)) : 0; }
     function fiscalBarWidthPct(v){
       if(v<=FISCAL_CAP) return 24; // grosor fino por defecto, reducido
@@ -2810,8 +2834,8 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
               <div class="day-chart-pair-fluid">
                 <div class="day-bar-fluid day-bar-out" style="height:${logHFiscal(dd.gastoTotal)}%;width:${wg}%;max-width:none;"></div>
                 <div class="day-bar-fluid day-bar-in" style="height:${logHFiscal(dd.ingreso)}%;width:${wi}%;max-width:none;"></div>
-                ${dd.gastoTotal>FISCAL_CAP ? `<div class="day-overflow-dot day-overflow-out" style="left:${gastoCenter.toFixed(2)}%;"></div>` : ''}
-                ${dd.ingreso>FISCAL_CAP ? `<div class="day-overflow-dot day-overflow-in" style="left:${ingresoCenter.toFixed(2)}%;"></div>` : ''}
+                ${dd.gastoTotal>FISCAL_CAP ? `<div class="day-overflow-val day-overflow-out" style="left:${gastoCenter.toFixed(2)}%;${dd.ingreso>FISCAL_CAP?'top:-22px;':''}">${overflowLbl(dd.gastoTotal)}</div>` : ''}
+                ${dd.ingreso>FISCAL_CAP ? `<div class="day-overflow-val day-overflow-in" style="left:${ingresoCenter.toFixed(2)}%;">${overflowLbl(dd.ingreso)}</div>` : ''}
               </div>
               <div class="day-chart-lbl">${dd.label}</div>
             </div>`;}).join('')}
@@ -2924,6 +2948,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
         <div class="section-title" style="margin:0;">Filtros</div>
         <div style="display:flex;align-items:center;gap:8px;">
           ${(!dashFiltersOpen && filterSummary) ? `<span class="active-filter-pill" id="activeFilterPill">${filterSummary} <span id="quickClearFilter">✕</span></span>` : ''}
+          ${(!dashFiltersOpen && dashFilters.day) ? `<span class="active-filter-pill">${dayPillLabel(dashFilters.day)} <span class="pill-x" id="clearDayFilter">✕</span></span>` : ''}
           <span class="chev">▾</span>
         </div>
       </div>
@@ -3020,10 +3045,12 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     const gastoToggle = document.getElementById('gastoViewToggle');
     if(gastoToggle) gastoToggle.onclick = ()=>{ gastoChartMode = gastoChartMode==='bars' ? 'battery' : 'bars'; renderDashboard(); };
     document.getElementById('filtersToggle').onclick = ()=>{ dashFiltersOpen = !dashFiltersOpen; renderDashboard(); };
+    const clearDay = document.getElementById('clearDayFilter');
+    if(clearDay) clearDay.onclick = (e)=>{ e.stopPropagation(); dashFilters.day = null; renderDashboard(); };
     const quickClear = document.getElementById('quickClearFilter');
     if(quickClear) quickClear.onclick = (e)=>{
       e.stopPropagation();
-      dashFilters = { types:new Set(), accounts:new Set(), categories:new Set(), dateMode:'nomina', nominaLabelMonth:null, customStart:null, customEnd:null };
+      dashFilters = freshDashFilters();
       presetActive = false;
       renderDashboard();
     };
@@ -3059,14 +3086,14 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       renderDashboard();
     };
     document.querySelectorAll('#dateModeSeg button').forEach(b=>{
-      b.onclick = ()=>{ dashFilters.dateMode = b.dataset.m; renderDashboard(); };
+      b.onclick = ()=>{ dashFilters.dateMode = b.dataset.m; dashFilters.day = null; renderDashboard(); };
     });
-    const nms = document.getElementById('nominaMonthSel'); if(nms) nms.onchange = e=>{ dashFilters.nominaLabelMonth = e.target.value; renderDashboard(); };
-    const cs = document.getElementById('customStart'); if(cs) cs.onchange = e=>{ dashFilters.customStart = e.target.value; renderDashboard(); };
-    const ce = document.getElementById('customEnd'); if(ce) ce.onchange = e=>{ dashFilters.customEnd = e.target.value; renderDashboard(); };
+    const nms = document.getElementById('nominaMonthSel'); if(nms) nms.onchange = e=>{ dashFilters.nominaLabelMonth = e.target.value; dashFilters.day = null; renderDashboard(); };
+    const cs = document.getElementById('customStart'); if(cs) cs.onchange = e=>{ dashFilters.customStart = e.target.value; dashFilters.day = null; renderDashboard(); };
+    const ce = document.getElementById('customEnd'); if(ce) ce.onchange = e=>{ dashFilters.customEnd = e.target.value; dashFilters.day = null; renderDashboard(); };
     const clearBtn = document.getElementById('clearFilters');
     if(clearBtn) clearBtn.onclick = ()=>{
-      dashFilters = { types:new Set(), accounts:new Set(), categories:new Set(), dateMode:'nomina', nominaLabelMonth:null, customStart:null, customEnd:null };
+      dashFilters = freshDashFilters();
       presetActive = false;
       renderDashboard();
     };
@@ -3326,10 +3353,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
       const idx = idxAt(clientX);
       const day = d.days[idx];
       if(!day) return;
-      dashFilters.dateMode = 'custom';
-      dashFilters.customStart = day.date;
-      dashFilters.customEnd = day.date;
-      presetActive = false;
+      dashFilters.day = day.date;
       renderDashboard();
       showToast('Filtrado por '+day.label);
     }
@@ -6602,6 +6626,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     ensureSuggestions();
     renderTabbar();
     const entering = lastRenderedTab !== activeTab; lastRenderedTab = activeTab;
+    if(entering && activeTab==='insertar') insDraft = null;
     $app.classList.toggle('enter', entering);
     if(entering){ clearTimeout(enterT); enterT = setTimeout(()=>$app.classList.remove('enter'), 1300); }
     if(entering && !$overlay.classList.contains('show')) window.scrollTo(0,0); // al cambiar de pestaña, siempre arriba
