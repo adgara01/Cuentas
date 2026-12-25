@@ -193,7 +193,7 @@
   .day-week-line{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:0.8;pointer-events:none;}
   .day-grid-side{position:absolute;top:0;bottom:0;width:1px;background:var(--line);opacity:0.6;pointer-events:none;}
   .day-chart-pair-fluid{display:flex;align-items:flex-end;justify-content:center;gap:1px;width:100%;height:70px;position:relative;}
-  .day-overflow-val{position:absolute;top:-13px;font-size:8.5px;font-weight:600;line-height:1;letter-spacing:-.2px;white-space:nowrap;pointer-events:none;transform:translateX(-50%);font-variant-numeric:tabular-nums;opacity:.9;}
+  .day-overflow-val{position:absolute;top:-11px;font-size:6.5px;font-weight:600;line-height:1;letter-spacing:-.2px;white-space:nowrap;pointer-events:none;transform:translateX(-50%);font-variant-numeric:tabular-nums;opacity:.9;}
   .day-overflow-val.day-overflow-out{color:var(--red);}
   .day-overflow-val.day-overflow-in{color:var(--green);}
   .active-filter-pill .pill-x{color:var(--muted);font-weight:800;cursor:pointer;}
@@ -1552,7 +1552,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function(){
-  const APP_VERSION = '2026.12.25-1';
+  const APP_VERSION = '2026.12.25-2';
   const DEFAULT_STATE = {
     onboarded: false,
     accounts: [
@@ -2786,7 +2786,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
     // en vez de eso la barra se hace más gorda cuanto más se pase — en % de SU PROPIA casilla del día,
     // nunca en píxeles fijos, así nunca puede invadir el día de al lado, tenga el mes los días que tenga.
     const FISCAL_CAP = 175;
-    const overflowLbl = v => v>=1000 ? (v/1000).toFixed(1).replace('.',',').replace(',0','')+'k' : String(Math.round(v));
+    const overflowLbl = v => String(Math.round(v));
     function logHFiscal(v){ return v>0 ? Math.min(100, Math.max(3, (v/FISCAL_CAP)*100)) : 0; }
     function fiscalBarWidthPct(v){
       if(v<=FISCAL_CAP) return 24; // grosor fino por defecto, reducido
@@ -2834,7 +2834,7 @@ html[data-design="vault"] .total-cell .t-val::after{content:none;}
               <div class="day-chart-pair-fluid">
                 <div class="day-bar-fluid day-bar-out" style="height:${logHFiscal(dd.gastoTotal)}%;width:${wg}%;max-width:none;"></div>
                 <div class="day-bar-fluid day-bar-in" style="height:${logHFiscal(dd.ingreso)}%;width:${wi}%;max-width:none;"></div>
-                ${dd.gastoTotal>FISCAL_CAP ? `<div class="day-overflow-val day-overflow-out" style="left:${gastoCenter.toFixed(2)}%;${dd.ingreso>FISCAL_CAP?'top:-22px;':''}">${overflowLbl(dd.gastoTotal)}</div>` : ''}
+                ${dd.gastoTotal>FISCAL_CAP ? `<div class="day-overflow-val day-overflow-out" style="left:${gastoCenter.toFixed(2)}%;${dd.ingreso>FISCAL_CAP?'top:-19px;':''}">${overflowLbl(dd.gastoTotal)}</div>` : ''}
                 ${dd.ingreso>FISCAL_CAP ? `<div class="day-overflow-val day-overflow-in" style="left:${ingresoCenter.toFixed(2)}%;">${overflowLbl(dd.ingreso)}</div>` : ''}
               </div>
               <div class="day-chart-lbl">${dd.label}</div>
